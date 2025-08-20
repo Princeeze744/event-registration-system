@@ -5,6 +5,7 @@ from config import Config
 from datetime import datetime, timedelta
 import json
 from sqlalchemy import func, text
+from sqlalchemy.exc import IntegrityError
 import os
 
 def create_app():
@@ -51,7 +52,15 @@ def index():
 @app.route('/register', methods=['POST'])
 def register():
     try:
+        print("Registration form submitted")
         data = request.form
+        print(f"Form data: {data}")
+        
+        # Check if email already exists
+        existing_registrant = Registrant.query.filter_by(email=data.get('email')).first()
+        if existing_registrant:
+            return render_template('error.html', 
+                                 error="This email is already registered. Please use a different email address or contact support if you need to make changes to your registration.")
         
         # Calculate total cost
         ticket_type = data.get('ticket_type')
@@ -71,29 +80,50 @@ def register():
         
         db.session.add(registrant)
         db.session.commit()
+        print(f"Registrant saved with ID: {registrant.id}")
         
         # Convert to dict for email functions
         registrant_dict = registrant.to_dict()
         
-        # Send confirmation email
-        send_confirmation_email(registrant_dict)
+        # Try to send emails, but don't fail if they don't work
+        try:
+            # Send confirmation email
+            send_confirmation_email(registrant_dict)
+            print("Confirmation email sent")
+        except Exception as e:
+            print(f"Email error (confirmation): {str(e)}")
+            # Continue even if email fails
         
-        # Send internal notification
-        send_internal_notification(registrant_dict)
+        try:
+            # Send internal notification
+            send_internal_notification(registrant_dict)
+            print("Internal notification sent")
+        except Exception as e:
+            print(f"Email error (internal): {str(e)}")
+            # Continue even if email fails
         
-        # Record analytics
-        record_analytics('new_registration', 1)
-        
+        print("Redirecting to success page")
         # Redirect to success page with registration ID
         return redirect(url_for('registration_success', registration_id=registrant.id))
     
+    except IntegrityError as e:
+        db.session.rollback()  # Important: rollback the failed transaction
+        print(f"Database integrity error: {str(e)}")
+        return render_template('error.html', 
+                             error="This email is already registered. Please use a different email address.")
+    
     except Exception as e:
+        print(f"Registration error: {str(e)}")
         return render_template('error.html', error=str(e))
 
 @app.route('/success/<int:registration_id>')
 def registration_success(registration_id):
-    registrant = Registrant.query.get_or_404(registration_id)
-    return render_template('success.html', registrant=registrant.to_dict())
+    try:
+        registrant = Registrant.query.get_or_404(registration_id)
+        return render_template('success.html', registrant=registrant.to_dict())
+    except Exception as e:
+        print(f"Success page error: {str(e)}")
+        return render_template('error.html', error=str(e))
 
 @app.route('/payment/<int:registration_id>')
 def payment_page(registration_id):
@@ -210,8 +240,6 @@ def checkin_registrant(registrant_id):
     registrant.checkin_time = datetime.utcnow()
     db.session.commit()
     
-    record_analytics('checkin', 1)
-    
     return jsonify({'message': 'Checked in successfully', 'registrant': registrant.to_dict()})
 
 @app.route('/api/stats')
@@ -256,15 +284,6 @@ def get_ticket_distribution():
         distribution[ticket_type] = count
     
     return distribution
-
-def record_analytics(metric_name, metric_value):
-    """Record analytics data"""
-    analytics = EventAnalytics(
-        metric_name=metric_name,
-        metric_value=metric_value
-    )
-    db.session.add(analytics)
-    db.session.commit()
 
 if __name__ == '__main__':
     with app.app_context():

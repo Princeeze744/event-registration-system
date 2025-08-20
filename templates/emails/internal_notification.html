@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <style>
+        body { font-family: 'Arial', sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; }
+        .header { background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%); color: white; padding: 20px; text-align: center; }
+        .content { padding: 20px; background: #f9fafb; }
+        .details { background: white; border-radius: 10px; padding: 15px; margin: 15px 0; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .footer { text-align: center; padding: 15px; color: #6b7280; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h2>New Event Registration</h2>
+    </div>
+    
+    <div class="content">
+        <p>A new registration has been received:</p>
+        
+        <div class="details">
+            <h3>Attendee Information</h3>
+            <p><strong>Name:</strong> {{ registrant.first_name }} {{ registrant.last_name }}</p>
+            <p><strong>Email:</strong> {{ registrant.email }}</p>
+            <p><strong>Ticket Type:</strong> {{ registrant.ticket_type|upper }}</p>
+            <p><strong>Quantity:</strong> {{ registrant.quantity }}</p>
+            <p><strong>Total Cost:</strong> ${{ "%.2f"|format(registrant.total_cost) }}</p>
+            <p><strong>Paid:</strong> {% if registrant.paid %}Yes{% else %}No{% endif %}</p>
+        </div>
+    </div>
+    
+    <div class="footer">
+        <p>This is an automated notification from the Event Registration System.</p>
+    </div>
+</body>
+</html>
