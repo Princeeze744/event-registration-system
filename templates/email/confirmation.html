@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <style>
+        body { font-family: 'Arial', sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; }
+        .header { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 30px; text-align: center; }
+        .content { padding: 30px; background: #f9fafb; }
+        .ticket { background: white; border-radius: 10px; padding: 20px; margin: 20px 0; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .footer { text-align: center; padding: 20px; color: #6b7280; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🎉 You're Registered!</h1>
+        <p>We're excited to have you join us!</p>
+    </div>
+    
+    <div class="content">
+        <h2>Hello {{ registrant.first_name }}!</h2>
+        <p>Thank you for registering for <strong>{{ event_name }}</strong>. Here are your registration details:</p>
+        
+        <div class="ticket">
+            <h3>📋 Registration Details</h3>
+            <p><strong>Name:</strong> {{ registrant.first_name }} {{ registrant.last_name }}</p>
+            <p><strong>Email:</strong> {{ registrant.email }}</p>
+            <p><strong>Ticket Type:</strong> <span style="text-transform: uppercase;">{{ registrant.ticket_type }}</span></p>
+            <p><strong>Quantity:</strong> {{ registrant.quantity }}</p>
+            <p><strong>Total Paid:</strong> ${{ "%.2f"|format(registrant.total_cost) }}</p>
+            <p><strong>Status:</strong> <span style="color: {% if registrant.paid %}#10b981{% else %}#f59e0b{% endif %};">
+                {% if registrant.paid %}Confirmed ✅{% else %}Pending Payment ⏳{% endif %}
+            </span></p>
+        </div>
+        
+        <p>We'll send you event updates and reminders as we get closer to the date!</p>
+    </div>
+    
+    <div class="footer">
+        <p>This is an automated message. Please do not reply to this email.</p>
+        <p>Need help? Contact us at support@yourevent.com</p>
+    </div>
+</body>
+</html>
