@@ -8,15 +8,18 @@
                 <i class="fas fa-check-circle text-green-600 text-2xl"></i>
             </div>
             <h2 class="mt-6 text-center text-3xl font-extrabold text-gray-900">
-                Registration Successful!
+                Registration Received!
             </h2>
+            <p class="mt-2 text-sm text-gray-600">
+                Your registration has been successfully submitted.
+            </p>
         </div>
         
         <div class="bg-gray-50 p-6 rounded-lg shadow-sm">
             <div class="flex justify-between items-center mb-4">
                 <h3 class="text-lg font-medium text-gray-900">Registration Details</h3>
                 <span class="px-3 py-1 text-xs font-medium rounded-full {{ 'bg-green-100 text-green-800' if registrant.paid else 'bg-yellow-100 text-yellow-800' }}">
-                    {{ 'Paid' if registrant.paid else 'Pending Payment' }}
+                    {{ 'Paid' if registrant.paid else 'Payment Pending' }}
                 </span>
             </div>
             
@@ -38,7 +41,7 @@
                     <span class="font-medium">{{ registrant.quantity }}</span>
                 </div>
                 <div class="flex justify-between border-t border-gray-200 pt-3">
-                    <span class="text-gray-600">Total Cost:</span>
+                    <span class="text-gray-600 font-semibold">Total Amount:</span>
                     <span class="font-bold text-lg text-indigo-600">${{ "%.2f"|format(registrant.total_cost) }}</span>
                 </div>
             </div>
@@ -60,12 +63,36 @@
             </div>
         </div>
         
+        {% if not registrant.paid %}
+        <div class="bg-yellow-50 p-4 rounded-lg">
+            <div class="flex">
+                <div class="flex-shrink-0">
+                    <i class="fas fa-exclamation-triangle text-yellow-400"></i>
+                </div>
+                <div class="ml-3">
+                    <h3 class="text-sm font-medium text-yellow-800">
+                        Payment Required
+                    </h3>
+                    <div class="mt-2 text-sm text-yellow-700">
+                        <p>Your registration is not complete until payment is received.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div>
+            <a href="{{ url_for('payment_page', registration_id=registrant.id) }}" class="group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition duration-150 ease-in-out">
+                <span class="absolute left-0 inset-y-0 flex items-center pl-3">
+                    <i class="fas fa-credit-card"></i>
+                </span>
+                Complete Payment Now
+            </a>
+        </div>
+        {% endif %}
+        
         <div class="flex space-x-4">
             <a href="{{ url_for('index') }}" class="flex-1 text-center py-3 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition duration-150">
                 Register Another
-            </a>
-            <a href="{{ url_for('admin_dashboard') }}" class="flex-1 text-center py-3 px-4 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 transition duration-150">
-                Admin Dashboard
             </a>
         </div>
     </div>

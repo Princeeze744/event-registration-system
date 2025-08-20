@@ -56,3 +56,16 @@ def send_reminder_email(registrant, days_until_event):
     return send_email(subject, [registrant['email']], 
                      f"Friendly reminder about our upcoming event!", 
                      html_content)
+
+def send_payment_confirmation(registrant, payment):
+    subject = f"💰 Payment Confirmation for Event Registration"
+    
+    html_content = render_template(
+        'emails/payment_confirmation.html',
+        registrant=registrant,
+        payment=payment
+    )
+    
+    return send_email(subject, [registrant['email']], 
+                     f"Payment confirmed for {registrant['first_name']} {registrant['last_name']}", 
+                     html_content)

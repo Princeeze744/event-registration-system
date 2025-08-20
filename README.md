@@ -1,22 +1,28 @@
 # Professional Event Registration System
 
-A beautiful, professional-grade event registration system built with Flask that automates registrations, notifications, and provides an advanced admin dashboard.
+A full-featured event registration system built with Flask, featuring automated emails, admin dashboard, and analytics.
 
 ## Features
 
-- ✨ Modern, responsive design with Tailwind CSS
-- 📱 Mobile-friendly interface
-- 🎟️ Event registration with automatic cost calculation
-- ✉️ Automated email confirmations and notifications
-- 📊 Advanced admin dashboard with analytics
-- 💰 Revenue tracking and projections
-- 🔍 Filtered views for different ticket types and payment statuses
-- 📈 Real-time statistics updates
-- 📤 Data export functionality (CSV/JSON)
+- ✨ Modern, responsive UI with animations
+- 📝 Event registration form with real-time calculations
+- 📊 Admin dashboard with comprehensive analytics
+- 📧 Automated email confirmations and notifications
+- ✅ Check-in system for event day
+- 📈 Real-time statistics and reporting
+- 🎯 Professional design with particle effects
 
-## Setup Instructions
+## Technology Stack
 
-### 1. Install Dependencies
+- **Backend**: Python Flask
+- **Database**: SQLite (can be upgraded to PostgreSQL)
+- **Frontend**: HTML5, CSS3, JavaScript, Tailwind CSS
+- **Email**: Flask-Mail with SMTP integration
+- **Charts**: Chart.js for analytics visualization
 
+## Installation
+
+1. Clone the repository:
 ```bash
-pip install -r requirements.txt
+git clone https://github.com/Princeeze744/event-registration-system.git
+cd event-registration-system

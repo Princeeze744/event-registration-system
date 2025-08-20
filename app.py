@@ -1,10 +1,11 @@
 from flask import Flask, render_template, request, jsonify, redirect, url_for
-from database import db, Registrant, EventAnalytics
-from email_service import send_confirmation_email, send_internal_notification, send_reminder_email
+from database import db, Registrant, EventAnalytics, Payment
+from email_service import send_confirmation_email, send_internal_notification, send_reminder_email, send_payment_confirmation
 from config import Config
 from datetime import datetime, timedelta
 import json
 from sqlalchemy import func, text
+import os
 
 def create_app():
     app = Flask(__name__)
@@ -21,44 +22,27 @@ app = create_app()
 
 # Helper functions
 def calculate_event_stats():
-    """Calculate comprehensive event statistics with error handling"""
-    try:
-        total_registrations = Registrant.query.count()
-        paid_registrations = Registrant.query.filter_by(paid=True).count()
-        revenue = db.session.query(func.sum(Registrant.total_cost)).filter_by(paid=True).scalar() or 0
-        
-        # Safely check for checkin_status column
-        try:
-            checkins = Registrant.query.filter_by(checkin_status=True).count()
-        except:
-            checkins = 0  # Column doesn't exist yet
-        
-        # Registration trend (last 7 days)
-        seven_days_ago = datetime.utcnow() - timedelta(days=7)
-        recent_registrations = Registrant.query.filter(
-            Registrant.registration_date >= seven_days_ago
-        ).count()
-        
-        return {
-            'total_registrations': total_registrations,
-            'paid_registrations': paid_registrations,
-            'unpaid_registrations': total_registrations - paid_registrations,
-            'revenue': float(revenue),
-            'checkins': checkins,
-            'recent_registrations': recent_registrations,
-            'attendance_rate': (checkins / paid_registrations * 100) if paid_registrations > 0 else 0
-        }
-    except Exception as e:
-        print(f"Error calculating stats: {e}")
-        return {
-            'total_registrations': 0,
-            'paid_registrations': 0,
-            'unpaid_registrations': 0,
-            'revenue': 0,
-            'checkins': 0,
-            'recent_registrations': 0,
-            'attendance_rate': 0
-        }
+    """Calculate comprehensive event statistics"""
+    total_registrations = Registrant.query.count()
+    paid_registrations = Registrant.query.filter_by(paid=True).count()
+    revenue = db.session.query(func.sum(Registrant.total_cost)).filter_by(paid=True).scalar() or 0
+    checkins = Registrant.query.filter_by(checkin_status=True).count()
+    
+    # Registration trend (last 7 days)
+    seven_days_ago = datetime.utcnow() - timedelta(days=7)
+    recent_registrations = Registrant.query.filter(
+        Registrant.registration_date >= seven_days_ago
+    ).count()
+    
+    return {
+        'total_registrations': total_registrations,
+        'paid_registrations': paid_registrations,
+        'unpaid_registrations': total_registrations - paid_registrations,
+        'revenue': float(revenue),
+        'checkins': checkins,
+        'recent_registrations': recent_registrations,
+        'attendance_rate': (checkins / paid_registrations * 100) if paid_registrations > 0 else 0
+    }
 
 @app.route('/')
 def index():
@@ -74,7 +58,7 @@ def register():
         quantity = int(data.get('quantity', 1))
         total_cost = app.config['TICKET_PRICES'][ticket_type] * quantity
         
-        # Create new registrant (without the new fields for now)
+        # Create new registrant
         registrant = Registrant(
             first_name=data.get('first_name'),
             last_name=data.get('last_name'),
@@ -97,10 +81,61 @@ def register():
         # Send internal notification
         send_internal_notification(registrant_dict)
         
-        return render_template('success.html', registrant=registrant_dict)
+        # Record analytics
+        record_analytics('new_registration', 1)
+        
+        # Redirect to success page with registration ID
+        return redirect(url_for('registration_success', registration_id=registrant.id))
     
     except Exception as e:
         return render_template('error.html', error=str(e))
+
+@app.route('/success/<int:registration_id>')
+def registration_success(registration_id):
+    registrant = Registrant.query.get_or_404(registration_id)
+    return render_template('success.html', registrant=registrant.to_dict())
+
+@app.route('/payment/<int:registration_id>')
+def payment_page(registration_id):
+    registrant = Registrant.query.get_or_404(registration_id)
+    return render_template('payment.html', registrant=registrant.to_dict())
+
+@app.route('/process_payment/<int:registration_id>', methods=['POST'])
+def process_payment(registration_id):
+    try:
+        registrant = Registrant.query.get_or_404(registration_id)
+        data = request.form
+        
+        # Create payment record
+        payment = Payment(
+            registrant_id=registration_id,
+            amount=registrant.total_cost,
+            payment_method=data.get('payment_method', 'manual'),
+            payment_status='completed',
+            transaction_id=f"txn_{datetime.utcnow().strftime('%Y%m%d%H%M%S')}",
+            payment_date=datetime.utcnow()
+        )
+        
+        db.session.add(payment)
+        
+        # Update registrant payment status
+        registrant.paid = True
+        db.session.commit()
+        
+        # Send payment confirmation email
+        send_payment_confirmation(registrant.to_dict(), payment.to_dict())
+        
+        return jsonify({
+            'success': True,
+            'message': 'Payment processed successfully',
+            'payment_id': payment.id
+        })
+    
+    except Exception as e:
+        return jsonify({
+            'success': False,
+            'message': f'Payment failed: {str(e)}'
+        }), 400
 
 @app.route('/admin')
 def admin_dashboard():
@@ -109,18 +144,13 @@ def admin_dashboard():
     # Get all registrants
     all_registrants = Registrant.query.all()
     
-    # Create filtered views (with error handling for new columns)
+    # Create filtered views
     paid_registrations = Registrant.query.filter_by(paid=True).all()
     unpaid_registrations = Registrant.query.filter_by(paid=False).all()
     vip_registrations = Registrant.query.filter_by(ticket_type='vip').all()
     general_registrations = Registrant.query.filter_by(ticket_type='general').all()
     premium_registrations = Registrant.query.filter_by(ticket_type='premium').all()
-    
-    # Safely get checked-in registrations
-    try:
-        checked_in = Registrant.query.filter_by(checkin_status=True).all()
-    except:
-        checked_in = []
+    checked_in = Registrant.query.filter_by(checkin_status=True).all()
     
     # Calculate revenue projections
     total_revenue = stats['revenue']
@@ -153,27 +183,36 @@ def analytics_dashboard():
                          trend_data=json.dumps(trend_data),
                          ticket_distribution=json.dumps(ticket_distribution))
 
+@app.route('/admin/payments')
+def payment_management():
+    payments = Payment.query.all()
+    pending_payments = Payment.query.filter_by(payment_status='pending').all()
+    completed_payments = Payment.query.filter_by(payment_status='completed').all()
+    
+    total_revenue = db.session.query(db.func.sum(Payment.amount)).filter(
+        Payment.payment_status == 'completed'
+    ).scalar() or 0
+    
+    return render_template('payments.html',
+                         payments=payments,
+                         pending_payments=pending_payments,
+                         completed_payments=completed_payments,
+                         total_revenue=total_revenue)
+
 @app.route('/api/checkin/<int:registrant_id>', methods=['POST'])
 def checkin_registrant(registrant_id):
-    try:
-        registrant = Registrant.query.get_or_404(registrant_id)
-        
-        if not registrant.paid:
-            return jsonify({'error': 'Registrant has not paid'}), 400
-        
-        # Safely update checkin status
-        try:
-            registrant.checkin_status = True
-            registrant.checkin_time = datetime.utcnow()
-        except:
-            # If the columns don't exist yet, skip this part
-            pass
-            
-        db.session.commit()
-        
-        return jsonify({'message': 'Checked in successfully', 'registrant': registrant.to_dict()})
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
+    registrant = Registrant.query.get_or_404(registrant_id)
+    
+    if not registrant.paid:
+        return jsonify({'error': 'Registrant has not paid'}), 400
+    
+    registrant.checkin_status = True
+    registrant.checkin_time = datetime.utcnow()
+    db.session.commit()
+    
+    record_analytics('checkin', 1)
+    
+    return jsonify({'message': 'Checked in successfully', 'registrant': registrant.to_dict()})
 
 @app.route('/api/stats')
 def api_stats():
@@ -218,16 +257,16 @@ def get_ticket_distribution():
     
     return distribution
 
+def record_analytics(metric_name, metric_value):
+    """Record analytics data"""
+    analytics = EventAnalytics(
+        metric_name=metric_name,
+        metric_value=metric_value
+    )
+    db.session.add(analytics)
+    db.session.commit()
+
 if __name__ == '__main__':
     with app.app_context():
-        # Try to migrate the database if needed
-        try:
-            from migrate_database import migrate_database
-            migrate_database()
-        except Exception as e:
-            print(f"Migration check failed: {e}")
-        
-        # Create tables if they don't exist
         db.create_all()
-        
     app.run(debug=True, host='0.0.0.0', port=5000)
